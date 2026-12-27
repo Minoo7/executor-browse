@@ -1963,20 +1963,20 @@ fn finish_bundle_op(
     tx: &Transaction<'_>,
     ctx: &Ctx,
     fx: &mut Effects,
-    op: &SyncOp,
+    op: SyncOp,
     source: Source,
 ) -> Result<ApplyResult> {
-    if crate::bundles::bundle_settled(tx, op)? {
-        return apply_stub(tx, ctx, fx, stub_of(op)?);
+    if crate::bundles::bundle_settled(tx, &op)? {
+        return apply_stub(tx, ctx, fx, stub_of(&op)?);
     }
-    if !store_op(tx, ctx, op)? {
+    if !store_op(tx, ctx, &op)? {
         return Ok(ApplyResult::Duplicate);
     }
     delete_job(tx, ctx, &op.vault_id, &op.origin_node, op.origin_seq)?;
-    crate::bundles::apply_bundle_op(tx, ctx, fx, op, source)?;
-    compact_superseded_by(tx, ctx, op)?;
+    crate::bundles::apply_bundle_op(tx, ctx, fx, &op, source)?;
+    compact_superseded_by(tx, ctx, &op)?;
     // Relayed only once complete, so a relay only advertises what it can serve.
-    fx.ops.push(op.clone());
+    fx.ops.push(op);
     Ok(ApplyResult::Applied)
 }
 
@@ -2277,7 +2277,7 @@ impl SyncStore {
             let source = Source::Remote {
                 origin_node: op.origin_node.clone(),
             };
-            match finish_bundle_op(tx, ctx, fx, &op, source)? {
+            match finish_bundle_op(tx, ctx, fx, op, source)? {
                 ApplyResult::NeedsBlocks(m) => Ok(JobCompletion::NeedsBlocks(m)),
                 ApplyResult::Applied | ApplyResult::Duplicate => Ok(JobCompletion::Applied),
             }
@@ -3209,7 +3209,7 @@ impl SyncStore {
                     // Persist the job (and so its pin) before any of its blocks are fetched.
                     return plan_incoming_job(tx, ctx, fx, &op, peer.as_deref(), missing);
                 }
-                return finish_bundle_op(tx, ctx, fx, &op, source);
+                return finish_bundle_op(tx, ctx, fx, op, source);
             }
             if !has_newer_op(tx, ctx, &op)? {
                 if !store_op(tx, ctx, &op)? {
