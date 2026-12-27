@@ -703,6 +703,10 @@ impl SessionShared {
                 Err(OutboxClosed)
             };
         }
+        #[cfg(all(target_os = "linux", target_env = "gnu"))]
+        if matches!(msg, WireMsg::SyncOps { .. } | WireMsg::SyncOpsV2 { .. }) {
+            crate::sync::trim_after_large_sync(bytes.len());
+        }
         let permit = self.outbox.reserve(lane, bytes.len()).await?;
         self.outbox.push(permit, Frame::new(bytes, flow, now_ms));
         Ok(())
